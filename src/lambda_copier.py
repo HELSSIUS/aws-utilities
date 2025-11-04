@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-AWS Lambda Function Copier
+"""AWS Lambda Function Copier.
 
 This utility copies an AWS Lambda function with all its configurations,
 including code, environment variables, VPC settings, layers, tags, and event sources.
@@ -15,18 +14,18 @@ Example:
 import argparse
 import logging
 import sys
-from typing import Dict, Any, Optional, List
+from typing import Any
+
 import boto3
-from botocore.exceptions import ClientError, NoCredentialsError
 import requests
+from botocore.exceptions import ClientError, NoCredentialsError
 
 
 class LambdaCopier:
     """AWS Lambda function copier utility."""
 
-    def __init__(self, region: str = "us-east-1", profile: Optional[str] = None):
-        """
-        Initialize the Lambda copier.
+    def __init__(self, region: str = "us-east-1", profile: str | None = None) -> None:
+        """Initialize the Lambda copier.
 
         Args:
             region: AWS region to operate in
@@ -42,9 +41,8 @@ class LambdaCopier:
         # Configure logging
         self.logger = logging.getLogger(__name__)
 
-    def get_function_configuration(self, function_name: str) -> Dict[str, Any]:
-        """
-        Get the complete configuration of a Lambda function.
+    def get_function_configuration(self, function_name: str) -> dict[str, Any]:
+        """Get the complete configuration of a Lambda function.
 
         Args:
             function_name: Name of the source function
@@ -56,18 +54,15 @@ class LambdaCopier:
             ClientError: If function doesn't exist or access denied
         """
         try:
-            response = self.lambda_client.get_function_configuration(
-                FunctionName=function_name
-            )
+            response = self.lambda_client.get_function_configuration(FunctionName=function_name)
             self.logger.info(f"Retrieved configuration for function: {function_name}")
-            return response
+            return response  # type: ignore[return-value]
         except ClientError as e:
             self.logger.error(f"Failed to get configuration for {function_name}: {e}")
             raise
 
     def get_function_code_url(self, function_name: str) -> str:
-        """
-        Get the download URL for the function's code.
+        """Get the download URL for the function's code.
 
         Args:
             function_name: Name of the source function
@@ -88,8 +83,7 @@ class LambdaCopier:
             raise
 
     def download_function_code(self, code_url: str) -> bytes:
-        """
-        Download the function code from the provided URL.
+        """Download the function code from the provided URL.
 
         Args:
             code_url: URL to download the code from
@@ -104,17 +98,14 @@ class LambdaCopier:
             self.logger.info("Downloading function code...")
             response = requests.get(code_url, timeout=300)
             response.raise_for_status()
-            self.logger.info(
-                f"Downloaded {len(response.content)} bytes of function code"
-            )
+            self.logger.info(f"Downloaded {len(response.content)} bytes of function code")
             return response.content
         except requests.RequestException as e:
             self.logger.error(f"Failed to download function code: {e}")
             raise
 
-    def get_function_tags(self, function_arn: str) -> Dict[str, str]:
-        """
-        Get all tags for a Lambda function.
+    def get_function_tags(self, function_arn: str) -> dict[str, str]:
+        """Get all tags for a Lambda function.
 
         Args:
             function_arn: ARN of the function
@@ -131,9 +122,8 @@ class LambdaCopier:
             self.logger.warning(f"Failed to get tags: {e}")
             return {}
 
-    def get_event_source_mappings(self, function_name: str) -> List[Dict[str, Any]]:
-        """
-        Get all event source mappings for a function.
+    def get_event_source_mappings(self, function_name: str) -> list[dict[str, Any]]:
+        """Get all event source mappings for a function.
 
         Args:
             function_name: Name of the source function
@@ -142,24 +132,21 @@ class LambdaCopier:
             List of event source mapping configurations
         """
         try:
-            response = self.lambda_client.list_event_source_mappings(
-                FunctionName=function_name
-            )
+            response = self.lambda_client.list_event_source_mappings(FunctionName=function_name)
             mappings = response.get("EventSourceMappings", [])
             self.logger.info(f"Found {len(mappings)} event source mappings")
-            return mappings
+            return mappings  # type: ignore[return-value]
         except ClientError as e:
             self.logger.warning(f"Failed to get event source mappings: {e}")
             return []
 
     def create_function(
         self,
-        source_config: Dict[str, Any],
+        source_config: dict[str, Any],
         dest_function_name: str,
         function_code: bytes,
     ) -> str:
-        """
-        Create a new Lambda function with the provided configuration and code.
+        """Create a new Lambda function with the provided configuration and code.
 
         Args:
             source_config: Configuration from source function
@@ -187,12 +174,8 @@ class LambdaCopier:
         }
 
         # Add environment variables if they exist
-        if "Environment" in source_config and source_config["Environment"].get(
-            "Variables"
-        ):
-            create_params["Environment"] = {
-                "Variables": source_config["Environment"]["Variables"]
-            }
+        if "Environment" in source_config and source_config["Environment"].get("Variables"):
+            create_params["Environment"] = {"Variables": source_config["Environment"]["Variables"]}
 
         # Add VPC configuration if it exists
         if (
@@ -206,15 +189,13 @@ class LambdaCopier:
             }
 
         # Add layers if they exist
-        if "Layers" in source_config and source_config["Layers"]:
-            create_params["Layers"] = [
-                layer["Arn"] for layer in source_config["Layers"]
-            ]
+        if source_config.get("Layers"):
+            create_params["Layers"] = [layer["Arn"] for layer in source_config["Layers"]]
 
         # Add dead letter config if it exists
-        if "DeadLetterConfig" in source_config and source_config[
-            "DeadLetterConfig"
-        ].get("TargetArn"):
+        if "DeadLetterConfig" in source_config and source_config["DeadLetterConfig"].get(
+            "TargetArn"
+        ):
             create_params["DeadLetterConfig"] = source_config["DeadLetterConfig"]
 
         # Add KMS key if it exists
@@ -239,11 +220,10 @@ class LambdaCopier:
             # Set reserved concurrency if it was configured
             if "ReservedConcurrencyExecutions" in source_config:
                 try:
-                    self.lambda_client.put_reserved_concurrency_policy(
+                    # Note: Reserved concurrency can be set via put_function_concurrency
+                    self.lambda_client.put_function_concurrency(
                         FunctionName=dest_function_name,
-                        ReservedConcurrencyExecutions=source_config[
-                            "ReservedConcurrencyExecutions"
-                        ],
+                        ReservedConcurrentExecutions=source_config["ReservedConcurrencyExecutions"],
                     )
                     self.logger.info("Set reserved concurrency")
                 except ClientError as e:
@@ -255,9 +235,8 @@ class LambdaCopier:
             self.logger.error(f"Failed to create function {dest_function_name}: {e}")
             raise
 
-    def copy_tags(self, source_tags: Dict[str, str], dest_function_arn: str) -> None:
-        """
-        Copy tags to the destination function.
+    def copy_tags(self, source_tags: dict[str, str], dest_function_arn: str) -> None:
+        """Copy tags to the destination function.
 
         Args:
             source_tags: Tags from source function
@@ -268,18 +247,15 @@ class LambdaCopier:
             return
 
         try:
-            self.lambda_client.tag_resource(
-                Resource=dest_function_arn, Tags=source_tags
-            )
+            self.lambda_client.tag_resource(Resource=dest_function_arn, Tags=source_tags)
             self.logger.info(f"Successfully copied {len(source_tags)} tags")
         except ClientError as e:
             self.logger.warning(f"Failed to copy tags: {e}")
 
     def copy_event_source_mappings(
-        self, mappings: List[Dict[str, Any]], dest_function_name: str
+        self, mappings: list[dict[str, Any]], dest_function_name: str
     ) -> None:
-        """
-        Copy event source mappings to the destination function.
+        """Copy event source mappings to the destination function.
 
         Args:
             mappings: List of event source mappings from source function
@@ -314,9 +290,7 @@ class LambdaCopier:
                     if param in mapping:
                         create_params[param] = mapping[param]
 
-                response = self.lambda_client.create_event_source_mapping(
-                    **create_params
-                )
+                response = self.lambda_client.create_event_source_mapping(**create_params)
                 self.logger.info(f"Created event source mapping: {response['UUID']}")
 
             except ClientError as e:
@@ -325,8 +299,7 @@ class LambdaCopier:
     def copy_function(
         self, source_function: str, dest_function: str, copy_event_sources: bool = True
     ) -> str:
-        """
-        Copy a Lambda function with all its configurations.
+        """Copy a Lambda function with all its configurations.
 
         Args:
             source_function: Name of the source function
@@ -367,9 +340,7 @@ class LambdaCopier:
             if copy_event_sources:
                 self.copy_event_source_mappings(event_mappings, dest_function)
 
-            self.logger.info(
-                f"Successfully copied {source_function} to {dest_function}"
-            )
+            self.logger.info(f"Successfully copied {source_function} to {dest_function}")
             return dest_arn
 
         except Exception as e:
@@ -387,7 +358,7 @@ def setup_logging(verbose: bool = False) -> None:
     )
 
 
-def main():
+def main() -> None:
     """Main entry point for the Lambda copier utility."""
     parser = argparse.ArgumentParser(
         description="Copy AWS Lambda functions with all configurations",
@@ -396,36 +367,28 @@ def main():
 Examples:
   # Basic copy
   python lambda_copier.py getPlayerStats getPlayerStatsV2
-  
+
   # Copy with specific region and profile
   python lambda_copier.py getPlayerStats getPlayerStatsV2 --region us-west-2 --profile prod
-  
+
   # Copy without event source mappings
   python lambda_copier.py getPlayerStats getPlayerStatsV2 --no-event-sources
-  
+
   # Verbose logging
   python lambda_copier.py getPlayerStats getPlayerStatsV2 --verbose
         """,
     )
 
-    parser.add_argument(
-        "source_function", help="Name of the source Lambda function to copy"
-    )
-    parser.add_argument(
-        "dest_function", help="Name for the destination Lambda function"
-    )
-    parser.add_argument(
-        "--region", default="us-east-1", help="AWS region (default: us-east-1)"
-    )
+    parser.add_argument("source_function", help="Name of the source Lambda function to copy")
+    parser.add_argument("dest_function", help="Name for the destination Lambda function")
+    parser.add_argument("--region", default="us-east-1", help="AWS region (default: us-east-1)")
     parser.add_argument("--profile", help="AWS profile to use (optional)")
     parser.add_argument(
         "--no-event-sources",
         action="store_true",
         help="Skip copying event source mappings",
     )
-    parser.add_argument(
-        "--verbose", "-v", action="store_true", help="Enable verbose logging"
-    )
+    parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose logging")
 
     args = parser.parse_args()
 
@@ -436,18 +399,12 @@ Examples:
     try:
         # Validate AWS credentials
         try:
-            session = (
-                boto3.Session(profile_name=args.profile)
-                if args.profile
-                else boto3.Session()
-            )
+            session = boto3.Session(profile_name=args.profile) if args.profile else boto3.Session()
             sts = session.client("sts")
             identity = sts.get_caller_identity()
             logger.info(f"Using AWS account: {identity['Account']}")
         except NoCredentialsError:
-            logger.error(
-                "AWS credentials not found. Please configure your credentials."
-            )
+            logger.error("AWS credentials not found. Please configure your credentials.")
             sys.exit(1)
         except ClientError as e:
             logger.error(f"AWS credentials error: {e}")
@@ -473,9 +430,7 @@ Examples:
             copy_event_sources=not args.no_event_sources,
         )
 
-        logger.info(
-            f"Successfully cloned {args.source_function} -> {args.dest_function}"
-        )
+        logger.info(f"Successfully cloned {args.source_function} -> {args.dest_function}")
         logger.info(f"Destination function ARN: {dest_arn}")
 
     except KeyboardInterrupt:

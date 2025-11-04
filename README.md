@@ -55,13 +55,16 @@ python lambda_copier.py <source_function> <destination_function>
 python lambda_copier.py getPlayerStats getPlayerStatsV2
 
 # Copy with specific region and AWS profile
-python lambda_copier.py getPlayerStats getPlayerStatsV2 --region us-west-2 --profile production
+python lambda_copier.py getPlayerStats getPlayerStatsV2 --region us-west-2 --profile developers-265558500464
 
 # Copy without event source mappings
 python lambda_copier.py getPlayerStats getPlayerStatsV2 --no-event-sources
 
 # Enable verbose logging
 python lambda_copier.py getPlayerStats getPlayerStatsV2 --verbose
+
+# Copy with developers profile (recommended)
+python lambda_copier.py getPlayerStats getPlayerStatsV2 --profile developers-265558500464
 ```
 
 ### Command Line Options
